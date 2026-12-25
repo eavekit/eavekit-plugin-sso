@@ -1,10 +1,10 @@
 [project]
 name = "eavekit-sso"
-version = "0.2.2+eave"  # 发版改这里、插件类里的 version、web/package.json 和升级记录，测试会核对四处一样
+version = "0.2.3+eave"  # 发版改这里、插件类里的 version、web/package.json 和升级记录，测试会核对四处一样
 description = "让别的程序用这个站点的账号登录，标准的 OpenID Connect"
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = ["eavekit>=0.1.5,<0.2", "authlib>=1.10,<1.11", "joserfc>=1.8"]
+dependencies = ["eavekit>=0.1.10,<0.2", "authlib>=1.10,<1.11", "joserfc>=1.8"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "httpx>=0.27", "psycopg[binary]>=3.2"]

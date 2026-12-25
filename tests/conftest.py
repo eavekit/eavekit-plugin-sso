@@ -17,6 +17,8 @@ from sqlalchemy.pool import QueuePool
 from eavekit_sso import Sso
 
 PG = os.environ.get("EAVEKIT_TEST_DB")
+# 能力由假的站点自己给，和真站点在 site.toml 里写 [replace] 一样
+OURS = {"eavekit/eavekit-plugin-login": "site", "eavekit/eavekit-plugin-safety": "site"}
 
 
 class Site(Host):
@@ -69,7 +71,7 @@ class Bench:
 
     def __init__(self, site):
         self.host, self.safe = site, Safe()
-        self.kit = site.kit = Kit(site, [self.safe, Sso()])
+        self.kit = site.kit = Kit(site, [self.safe, Sso()], replace=OURS)
         self.center = self.kit.service("sso")
         self.kit.prepare()
         self.kit.start()

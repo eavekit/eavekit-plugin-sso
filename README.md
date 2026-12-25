@@ -49,11 +49,21 @@ kit = Kit(Site(), [Login(), Sso()])
 
 3. 页面要做一件事：地址是 `#sso=一串` 时，登录好以后把那一串交给 `POST /admin/sso/continue`，再跳到它回的 `to`。逻辑在 `web/index.js`。
 
+页面用现成的：`import sso from 'eavekit-sso-web/page.js'`，把 `sso(host)` 放进 `createKit` 的 `plugins`。装了插件管理的站点，在后台装上就有。接住别的程序送来的人，还要站点在登录页做，见上面第 3 步。
+
 要协议 0.1，SQLite 或 PostgreSQL 都行，不用参数。
 
 不要它：清空 `sso_apps` 就停了，不用重启；或者从清单里去掉，重启。
 
 ## 依赖
+
+- 要一起装：[登录](https://github.com/eavekit/eavekit-plugin-login) 0.2.x、[安全防护](https://github.com/eavekit/eavekit-plugin-safety) 0.1.x。站点自己给 `login`、`vault`、`safety` 的，在 `site.toml` 里写明替代，不然启动时报错，报错里有写法：
+
+```toml
+[replace]
+"eavekit/eavekit-plugin-login" = "site"
+"eavekit/eavekit-plugin-safety" = "site"
+```
 
 - 必须有的：三个能力，由站点或别的插件提供。
 
@@ -104,6 +114,10 @@ kit = Kit(Site(), [Login(), Sso()])
 清空 `sso_apps` 就停了，各程序自己的登录状态不受影响，只是不能再从这里登录。先确认每个程序都有别的路进。不再要了，删三张 `sso_` 开头的表；以后重装会换新的签名钥匙，各程序会自己来取。
 
 ## 升级记录
+
+### 0.2.3
+
+后台有现成的一页，看有哪些程序能用这里登录，装了插件管理的站点，装上就有。要框架 0.1.10。自己给 `login`、`vault`、`safety` 的站点，升级时在 `site.toml` 加上“依赖”里写的替代。没有升级步骤，能直接退回 0.2.2。
 
 ### 0.2.2
 

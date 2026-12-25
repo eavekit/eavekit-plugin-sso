@@ -1,0 +1,29 @@
+/* 都写在自己的范围里，放进 @layer，站点自己的样式总是优先。站点没给的变量用后面的默认值 */
+@layer plugin {
+[data-plugin="sso"] { --edge: var(--line, color-mix(in srgb, currentColor 22%, transparent)); --quiet: var(--soft, color-mix(in srgb, currentColor 72%, transparent)); max-width: 860px }
+[data-plugin="sso"] :is(h2, h3) { margin: 0 0 12px; line-height: 1.3 }
+[data-plugin="sso"] h3 { margin-top: 28px; font-size: 1.05em }
+[data-plugin="sso"] p { margin: 0 0 12px }
+[data-plugin="sso"] small { display: block; font-size: .875em; color: var(--quiet); overflow-wrap: anywhere }
+[data-plugin="sso"] :is(button, input, select, textarea) { font: inherit; box-sizing: border-box; min-height: 44px; padding: 0 14px; color: inherit; background: var(--tile, transparent); border: 1px solid var(--edge); border-radius: var(--round, 6px) }
+[data-plugin="sso"] button { cursor: pointer; white-space: nowrap }
+[data-plugin="sso"] button:hover:enabled { border-color: currentColor }
+[data-plugin="sso"] :is(button.main, button[aria-pressed="true"]) { background: var(--sun, #b93520); color: var(--on-sun, #fff); border-color: transparent; font-weight: 600 }
+[data-plugin="sso"] button:disabled { opacity: .5; cursor: not-allowed }
+[data-plugin="sso"] :is(input, select, textarea) { width: 100%; min-width: 0 }
+[data-plugin="sso"] label { display: block; margin: 0 0 12px }
+[data-plugin="sso"] label > span { display: block; margin-bottom: 4px; font-size: .875em; color: var(--quiet) }
+[data-plugin="sso"] nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px }
+[data-plugin="sso"] ul { list-style: none; margin: 0; padding: 0 }
+[data-plugin="sso"] li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 12px 0; border-top: 1px solid var(--edge) }
+[data-plugin="sso"] .what { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere }
+[data-plugin="sso"] .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
+[data-plugin="sso"] .acts:empty { display: none }
+[data-plugin="sso"] .ask { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px }
+[data-plugin="sso"] :is(.wrong, .bad) { color: var(--bad, light-dark(#a3201a, #ff9b8f)) }
+[data-plugin="sso"] .good { color: var(--good, light-dark(#1d6b3a, #8fd6a5)) }
+[data-plugin="sso"] .none { color: var(--quiet) }
+[data-plugin="sso"] :is(.wrong, .said):empty { margin: 0 }
+[data-plugin="sso"] ul { margin-bottom: 20px }
+[data-plugin="sso"] code { font-family: var(--mono, ui-monospace, monospace); overflow-wrap: anywhere }
+}
