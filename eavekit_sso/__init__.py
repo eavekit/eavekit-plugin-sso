@@ -1,0 +1,38 @@
+"""单点登录：别的程序用这个站点的账号登录，标准的 OpenID Connect。声明和接线放这里。"""
+
+from eavekit import Plugin, Setting, Task
+
+from .api import build
+from .center import Center
+from .store import Base
+
+
+class Sso(Plugin):
+    name = "sso"
+    title = "单点登录"
+    protocol = "0.1"
+    version = "0.1.0"
+    needs = ("login", "vault", "safety")
+    provides = ("sso",)
+    metadata = Base.metadata
+    settings = (
+        Setting("sso_origin", "后台的地址", "", "比如 https://admin.example.com，后面不带斜杠。定了就不能改，改了各程序会当成另一个登录中心"),
+        Setting("sso_apps", "能来登录的程序", "", "JSON，写法见说明。里面有密钥，站点要当成秘密保存。空着就是关掉"),
+        Setting("sso_owner", "站长的名字", "站长", "写在给各程序的证明里"),
+        Setting("sso_localhost", "回跳地址能写本机的", False, "只在自己电脑上调试时打开"),
+    )
+    tasks = (Task("清理单点登录", "sweep", 1440),)
+
+    def setup(self, kit):
+        self.kit, self.center = kit, Center(kit)
+        kit.provide("sso", self.center)
+
+    def start(self):
+        self.center.check()
+
+    def routers(self):
+        return [build(self.kit, self.center)]
+
+    def sweep(self, db):
+        self.center.sweep(db)
+        db.commit()
