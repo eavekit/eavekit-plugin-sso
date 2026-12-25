@@ -6,11 +6,12 @@ import time
 from urllib.parse import urlsplit
 
 from joserfc.jwk import KeySet, RSAKey
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .oidc import ALG, App
-from .store import SsoCode, SsoKey, digest, new_id, now_ms
+from .store import SsoCode, SsoKey, SsoUsed, digest, new_id, now_ms
 
 log = logging.getLogger("eavekit.sso")
 
@@ -52,10 +53,13 @@ class Center:
     def __init__(self, kit):
         self.kit, self.host = kit, kit.host
         self._read, self._seen = {}, None
+        self._open: dict[str, tuple[str, dict]] = {}  # 公开的那一半，读一次就记着，别的程序常来取
 
     def check(self) -> None:
         """启动时查一遍设置，写错了就不启动。"""
         self._ask()
+        if (days := self.host.setting("sso_key_days")) and not 7 <= days <= 3650:
+            raise ValueError("sso_key_days 要在 7 到 3650 之间，0 是不自动换")
 
     def _ask(self) -> dict[str, App]:
         got, to = _apps(self.host.setting("sso_apps"), self.host.setting("sso_localhost")), urlsplit(self.home)
@@ -116,26 +120,48 @@ class Center:
         me = Owner()
         return (row.asked, me) if any(s["id"] == row.session for s in self.kit.service("login").sessions(db, me)) else None
 
+    # ---------- 谁来过 ----------
+    def came(self, db: Session, app: str) -> None:
+        if db.execute(update(SsoUsed).where(SsoUsed.app == app).values(at=now_ms())).rowcount:
+            return
+        try:
+            with db.begin_nested():
+                db.add(SsoUsed(app=app, at=now_ms()))
+        except IntegrityError:  # 第一次就同时来了两个，另一个已经记下了
+            pass
+
+    def used(self, db: Session) -> dict[str, int]:
+        return dict(db.execute(select(SsoUsed.app, SsoUsed.at)).all())
+
     # ---------- 签名钥匙 ----------
     def _rows(self, db: Session) -> list[SsoKey]:
         return list(db.scalars(select(SsoKey).where((SsoKey.retired.is_(None)) | (SsoKey.retired > now_ms() - DAY)).order_by(SsoKey.created.desc())))
 
-    def _keys(self, db: Session, active: bool = False) -> list[RSAKey]:
-        """解不开的当作没有。active 只要没换下来的。"""
-        out = []
+    def _key(self, row: SsoKey) -> RSAKey | None:
+        try:
+            return RSAKey.import_key(self.vault.open("sso.key", row.sealed), {"kid": row.id, "use": "sig", "alg": ALG})
+        except ValueError:  # 钥匙换过，或者被改过
+            return None
+
+    def _active(self, db: Session) -> RSAKey | None:
+        """用来签的那把：没换下来的里面最新的，解不开的当作没有。"""
+        return next((key for row in self._rows(db) if not row.retired and (key := self._key(row))), None)
+
+    def _shown(self, db: Session) -> list[dict]:
+        """每把钥匙公开的那一半。解私钥很慢，所以记着；私钥不记。"""
+        now = {}
         for row in self._rows(db):
-            if active and row.retired:
-                continue
-            try:
-                out.append(RSAKey.import_key(self.vault.open("sso.key", row.sealed), {"kid": row.id, "use": "sig", "alg": ALG}))
-            except ValueError:  # 钥匙换过，或者被改过
-                pass
-        return out
+            if self._open.get(row.id, ("",))[0] == row.sealed:
+                now[row.id] = self._open[row.id]
+            elif key := self._key(row):
+                now[row.id] = row.sealed, KeySet([key]).as_dict(private=False)["keys"][0]
+        self._open = now
+        return [shown for _, shown in now.values()]
 
     def _make(self, db: Session) -> None:
         if db.get_bind().dialect.name == "postgresql":  # 同时来两个只做一把。SQLite 本来就只有一个能写
             db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended("sso key", 0))))
-        if not self._keys(db, active=True):
+        if not self._active(db):
             self.new_key(db)
 
     def new_key(self, db: Session) -> None:
@@ -147,23 +173,29 @@ class Center:
 
     def public_keys(self, db: Session) -> dict:
         """公布出去的，含刚换下来的。一把都没有时现做一把。"""
-        keys = self._keys(db)
+        keys = self._shown(db)
         if not keys:
             self.host.release(db)  # 读的接口不能写，先把连接还掉，一个请求只占一个
             with self.host.session() as other:
                 self._make(other)
-                keys = self._keys(other)
+                keys = self._shown(other)
                 other.commit()
-        return KeySet(keys).as_dict(private=False)
+        return {"keys": keys}
 
     def signing_key(self, db: Session) -> RSAKey:
-        if not self._keys(db, active=True):
-            self._make(db)
-        return self._keys(db, active=True)[0]
+        if key := self._active(db):
+            return key
+        self._make(db)
+        return self._active(db)
 
     def sweep(self, db: Session) -> None:
         db.execute(delete(SsoCode).where(SsoCode.until < now_ms()))
         db.execute(delete(SsoKey).where(SsoKey.retired < now_ms() - DAY))
+        db.execute(delete(SsoUsed).where(SsoUsed.app.not_in(self.apps)))
+        if days := self.host.setting("sso_key_days"):  # 写得太小的按 7 天算，免得天天换
+            made = db.scalar(select(func.max(SsoKey.created)).where(SsoKey.retired.is_(None)))
+            if made and made < now_ms() - max(7, days) * DAY:
+                self.new_key(db)
 
 
 class Owner:

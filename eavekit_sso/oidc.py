@@ -210,7 +210,7 @@ class Server(AuthorizationServer):
             raise InvalidScopeError()
 
     def save_token(self, token, request):
-        pass
+        self.center.came(self.db, request.client.id)  # 令牌不存，只记这个程序来过
 
     def resolve_signing_key(self, alg):
         return self.center.signing_key(self.db)

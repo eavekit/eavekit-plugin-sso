@@ -6,6 +6,7 @@ export const createSso = ({ api }, { reactive = x => x, go = to => location.assi
   const s = reactive({ ticket: '', apps: [], issuer: '', error: '' })
   return {
     s,
+    /** apps 每一条是 { id, name, hosts, used }，used 是最近一次登录成功，毫秒，没有过是空的 */
     async load() { const got = await api.get('/admin/sso'); s.apps = got.apps; s.issuer = got.issuer },
     /** 地址是 #sso=一串 时收下来，返回收到没有。收到以后站点要把它从地址栏去掉 */
     pick(hash) {

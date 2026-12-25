@@ -31,6 +31,13 @@ class SsoKey(Base):
     retired: Mapped[int | None]
 
 
+class SsoUsed(Base):
+    """每个程序最近一次登录成功是什么时候"""
+    __tablename__ = "sso_used"
+    app: Mapped[str] = mapped_column(String(40), primary_key=True)
+    at: Mapped[int]
+
+
 class SsoCode(Base):
     """发出去还没用的授权码，只存指纹，60 秒有效，用一次就删"""
     __tablename__ = "sso_codes"

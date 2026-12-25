@@ -102,8 +102,10 @@ def build(kit, center: Center) -> APIRouter:
         return answer
 
     @api.get("/admin/sso")
-    def apps(me: Me):
-        """登记了哪些程序，只给名字和域名"""
-        return {"issuer": center.issuer, "apps": [{"id": a.id, "name": a.name, "hosts": sorted({urlsplit(b).netloc for b in a.back})} for a in center.apps.values()]}
+    def apps(me: Me, db: Db):
+        """登记了哪些程序，只给名字、域名和最近一次登录"""
+        used = center.used(db)
+        return {"issuer": center.issuer, "apps": [{"id": a.id, "name": a.name, "hosts": sorted({urlsplit(b).netloc for b in a.back}), "used": used.get(a.id)}
+                                                   for a in center.apps.values()]}
 
     return api

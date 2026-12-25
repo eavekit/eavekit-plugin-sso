@@ -19,7 +19,7 @@ from joserfc import jwt
 from joserfc.jwk import KeySet
 from sqlalchemy import func, select, update
 
-from eavekit_sso.store import Base, SsoCode, SsoKey
+from eavekit_sso.store import Base, SsoCode, SsoKey, SsoUsed
 
 
 def test_whole_way(bench):
@@ -157,9 +157,38 @@ def test_asked_to_verify_again(bench):
     bench.safe.logins["s1"].verified += 120_000
     assert "code" in back(go_on(bench, answer).json()["to"])
 
+def test_list_says_when_last_used(bench):
+    used = lambda: {a["id"]: a["used"] for a in bench.admin.get("/admin/sso").json()["apps"]}
+    proof, code = get_code(bench)
+    swap(bench, code, "x" * 50)
+    assert set(used().values()) == {None}  # 没换成的不算
+    for _ in range(2):
+        proof, code = get_code(bench)
+        swap(bench, code, proof)
+    assert abs(used()["notes"] / 1000 - time.time()) < 60 and used()["other"] is None
+    bench.host.stored["sso_apps"] = json.dumps(APPS[1:])
+    bench.do(bench.kit.plugins[1].sweep)
+    assert bench.do(lambda db: db.scalar(select(func.count()).select_from(SsoUsed))) == 0
+
+
+def test_key_changes_by_itself_when_asked(bench):
+    kids = lambda: [k["kid"] for k in bench.out.get("/v1/sso/keys").json()["keys"]]
+    old = kids()
+    bench.do(lambda db: db.execute(update(SsoKey).values(created=SsoKey.created - 30 * 86_400_000)))
+    bench.do(bench.kit.plugins[1].sweep)
+    assert kids() == old  # 默认不换
+    bench.host.stored["sso_key_days"] = 20
+    for _ in range(2):  # 换过了就不再换
+        bench.do(bench.kit.plugins[1].sweep)
+    assert len(kids()) == 2 and kids()[1:] == old
+    bench.host.stored["sso_key_days"] = 1
+    with pytest.raises(ValueError, match="sso_key_days"):
+        bench.kit.start()
+
+
 def test_list_shows_no_secret(bench):
     got = bench.admin.get("/admin/sso")
-    assert got.json()["apps"][0] == {"id": "notes", "name": "便签", "hosts": ["notes.example.com"]} and SECRET not in got.text
+    assert got.json()["apps"][0] == {"id": "notes", "name": "便签", "hosts": ["notes.example.com"], "used": None} and SECRET not in got.text
 
 
 BAD = [{"secret": "short"}, {"back": "http://notes.example.com/"}, {"back": "http://localhost:1/back"}, {"back": "https://*.example.com/"}, {"back": []},
