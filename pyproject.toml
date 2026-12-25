@@ -1,10 +1,10 @@
 [project]
 name = "eavekit-sso"
-version = "0.2.4+eave"  # 发版改这里、插件类里的 version、web/package.json 和升级记录，测试会核对四处一样
+version = "0.2.5+eave"  # 发版改这里、插件类里的 version、web/package.json 和升级记录，测试会核对四处一样
 description = "你自己的几个程序，都用这个站点的登录进去"
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = ["eavekit>=0.1.10,<0.2", "authlib>=1.10,<1.11", "joserfc>=1.8"]
+dependencies = ["eavekit>=0.1.23,<0.2", "authlib>=1.10,<1.11", "joserfc>=1.8"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "httpx>=0.27", "psycopg[binary]>=3.2"]
@@ -20,7 +20,7 @@ build-backend = "setuptools.build_meta"
 packages = ["eavekit_sso"]
 
 [tool.setuptools.package-data]
-eavekit_sso = ["icon.svg"]
+eavekit_sso = ["icon.svg", "shots/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

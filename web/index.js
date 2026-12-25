@@ -1,5 +1,7 @@
 // 单点登录的前端：接住别的程序送来的人，登录好了再送回去。只有逻辑，页面由站点写
-export const ssoPlugin = ({ menus = [] } = {}) => ({ name: 'sso', protocol: '0.1', requires: [], menus })
+import { definePlugin } from 'eavekit-web'
+
+export const ssoPlugin = ({ blocks = [] } = {}) => definePlugin({ name: 'sso', protocol: '0.1', blocks })
 
 // 用 Vue 的站点把 reactive 传进来。go(地址) 默认就是跳过去
 export const createSso = ({ api }, { reactive = x => x, go = to => location.assign(to) } = {}) => {

@@ -1,9 +1,14 @@
 import assert from 'node:assert/strict'
+import { register } from 'node:module'
 import { test } from 'node:test'
-import { createSso, ssoPlugin } from './index.js'
+
+// 检查时不装 eavekit-web，给最小的替身。认不认得由框架那边拿真的再查一遍
+const stub = 'data:text/javascript,' + encodeURIComponent('export const definePlugin = x => x')
+register('data:text/javascript,' + encodeURIComponent(`export const resolve = (name, at, next) => name === 'eavekit-web' ? { url: ${JSON.stringify(stub)}, shortCircuit: true } : next(name, at)`))
+const { createSso, ssoPlugin } = await import('./index.js')
 
 test('报名字、版本和菜单', () => {
-  assert.deepEqual(ssoPlugin(), { name: 'sso', protocol: '0.1', requires: [], menus: [] })
+  assert.deepEqual(ssoPlugin(), { name: 'sso', protocol: '0.1', blocks: [] })
 })
 
 test('没登录就等着，登录好了送回去，只送一次', async () => {
