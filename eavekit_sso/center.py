@@ -58,8 +58,6 @@ class Center:
     def check(self) -> None:
         """启动时查一遍设置，写错了就不启动。"""
         self._ask()
-        if (days := self.host.setting("sso_key_days")) and not 7 <= days <= 3650:
-            raise ValueError("sso_key_days 要在 7 到 3650 之间，0 是不自动换")
 
     def _ask(self) -> dict[str, App]:
         got, to = _apps(self.host.setting("sso_apps"), self.host.setting("sso_localhost")), urlsplit(self.home)

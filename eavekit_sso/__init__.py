@@ -11,7 +11,7 @@ class Sso(Plugin):
     name = "sso"
     title = "单点登录"
     protocol = "0.1"
-    version = "0.2.1"
+    version = "0.2.2"
     needs = ("login", "vault", "safety")
     provides = ("sso",)
     metadata = Base.metadata
@@ -20,7 +20,7 @@ class Sso(Plugin):
         Setting("sso_apps", "能来登录的程序", "", "JSON，写法见说明。里面有密钥，站点要当成秘密保存。空着就是关掉", secret=True, careful=True),
         Setting("sso_owner", "站长的名字", "站长", "写在给各程序的证明里"),
         Setting("sso_localhost", "回跳地址能写本机的", False, "只在自己电脑上调试时打开", careful=True),
-        Setting("sso_key_days", "多久换一次签名钥匙", 0, "7 到 3650 天，0 是不自动换", careful=True),
+        Setting("sso_key_days", "多久换一次签名钥匙", 0, "0 到 3650，0 是不自动换，不到 7 天按 7 天算", least=0, most=3650, careful=True),
     )
     tasks = (Task("清理单点登录", "sweep", 1440),)
 

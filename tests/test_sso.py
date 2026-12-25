@@ -3,6 +3,7 @@ import json
 import time
 
 import pytest
+from eavekit import Refuse
 from fakeapp import (
     ADMIN,
     APPS,
@@ -181,9 +182,15 @@ def test_key_changes_by_itself_when_asked(bench):
     for _ in range(2):  # 换过了就不再换
         bench.do(bench.kit.plugins[1].sweep)
     assert len(kids()) == 2 and kids()[1:] == old
-    bench.host.stored["sso_key_days"] = 1
-    with pytest.raises(ValueError, match="sso_key_days"):
+    bench.do(lambda db: db.execute(update(SsoKey).values(created=SsoKey.created - 6 * 86_400_000)))
+    for days in (1, -1, 9999):  # 太小的按 7 天算，不合范围的当没填，都不挡启动
+        bench.host.stored["sso_key_days"] = days
         bench.kit.start()
+        bench.do(bench.kit.plugins[1].sweep)
+    assert len(kids()) == 2
+    for days in (-1, 9999):
+        with pytest.raises(Refuse):
+            bench.kit.clean_setting("sso_key_days", days)
 
 
 def test_list_shows_no_secret(bench):
