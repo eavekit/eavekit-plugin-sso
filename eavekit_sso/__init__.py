@@ -10,8 +10,9 @@ from .store import Base
 class Sso(Plugin):
     name = "sso"
     title = "单点登录"
+    tags = ("登录",)
     protocol = "0.1"
-    version = "0.2.3"
+    version = "0.2.4"
     project = "eavekit/eavekit-plugin-sso"
     depends = ("eavekit/eavekit-plugin-login >=0.2,<0.3", "eavekit/eavekit-plugin-safety >=0.1,<0.2")
     needs = ("login", "vault", "safety")
