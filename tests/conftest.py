@@ -5,12 +5,13 @@ import os
 import time
 
 import pytest
-from eavekit import Host, Kit
+from eavekit import Host, Kit, fit
+from eavekit.sql import wipe
 from fakeapp import ADMIN, APPS
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 from safe import Here, Safe
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import QueuePool
 
@@ -26,12 +27,9 @@ class Site(Host):
 
     def __init__(self, folder):
         # 只有一个连接：一个请求占了两个就会卡住，测试里马上能发现
-        self.eng = create_engine(PG or f"sqlite:///{folder}/t.db", poolclass=QueuePool, pool_size=1, max_overflow=0, pool_timeout=3)
+        self.eng = fit(create_engine(PG or f"sqlite:///{folder}/t.db", poolclass=QueuePool, pool_size=1, max_overflow=0, pool_timeout=3))
         self.stored, self.log = {"sso_origin": ADMIN, "sso_apps": json.dumps(APPS)}, []
-        if PG:
-            with self.eng.begin() as c:
-                c.execute(text("DROP SCHEMA public CASCADE"))
-                c.execute(text("CREATE SCHEMA public"))
+        wipe(self.eng)
 
     def engine(self):
         return self.eng

@@ -5,6 +5,7 @@ import re
 import time
 from urllib.parse import urlsplit
 
+from eavekit import sql
 from joserfc.jwk import KeySet, RSAKey
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
@@ -112,8 +113,10 @@ class Center:
 
     def take_code(self, db: Session, code: str, app: App):
         """拿一次就没了，同时来两个也只有一个拿得到。"""
-        row = db.execute(delete(SsoCode).where(SsoCode.hash == digest(code)).returning(SsoCode.app, SsoCode.session, SsoCode.asked, SsoCode.until)).first()
-        if not row or row.app != app.id or row.until <= now_ms():
+        row = db.execute(select(SsoCode.app, SsoCode.session, SsoCode.asked, SsoCode.until).where(SsoCode.hash == digest(code))).first()
+        if not row or db.execute(delete(SsoCode).where(SsoCode.hash == digest(code))).rowcount != 1:  # 删得掉的那个才算拿到
+            return None
+        if row.app != app.id or row.until <= now_ms():
             return None
         me = Owner()
         return (row.asked, me) if any(s["id"] == row.session for s in self.kit.service("login").sessions(db, me)) else None
@@ -157,8 +160,7 @@ class Center:
         return [shown for _, shown in now.values()]
 
     def _make(self, db: Session) -> None:
-        if db.get_bind().dialect.name == "postgresql":  # 同时来两个只做一把。SQLite 本来就只有一个能写
-            db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended("sso key", 0))))
+        sql.lock(db, "sso key")  # 同时来两个只做一把。SQLite 本来就只有一个能写
         if not self._active(db):
             self.new_key(db)
 

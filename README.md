@@ -51,7 +51,7 @@ kit = Kit(Site(), [Login(), Sso()])
 
 页面用现成的：`import sso from 'eavekit-sso-web/page.js'`，把 `sso(host)` 放进 `createKit` 的 `plugins`。装了插件管理的站点，在后台装上就有。接住别的程序送来的人，还要站点在登录页做，见上面第 3 步。
 
-要协议 0.1，SQLite 或 PostgreSQL 都行，不用参数。
+要协议 0.1，SQLite、PostgreSQL、MySQL、MariaDB 都行，不用参数。
 
 不要它：清空 `sso_apps` 就停了，不用重启；或者从清单里去掉，重启。
 
@@ -114,6 +114,12 @@ kit = Kit(Site(), [Login(), Sso()])
 清空 `sso_apps` 就停了，各程序自己的登录状态不受影响，只是不能再从这里登录。先确认每个程序都有别的路进。不再要了，删三张 `sso_` 开头的表；以后重装会换新的签名钥匙，各程序会自己来取。
 
 ## 升级记录
+
+### 0.2.6
+
+MySQL、MariaDB 也能用了，以前在 MySQL 上换不到登录凭据。别的没有变。
+
+要框架 0.1.25。没有升级步骤，能直接退回 0.2.5。
 
 ### 0.2.5
 
