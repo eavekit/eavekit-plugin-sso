@@ -30,13 +30,13 @@ def build(kit, center: Center) -> APIRouter:
 
     def is_on() -> None:
         if not center.apps:
-            raise HTTPException(404, "没有开单点登录")
+            raise HTTPException(404, "未启用单点登录")
 
     Db, Me, Tag, on = Annotated[Session, host.db()], Annotated[Any, host.user()], Annotated[str, Depends(visitor)], Depends(is_on)
 
     def slow_down(limiter, tag: str) -> None:
         if not limiter.hit(tag):
-            raise HTTPException(429, "来得太多了，15 分钟后再来")
+            raise HTTPException(429, "请求过于频繁，请 15 分钟后重试")
 
     def grant_for(db: Session, query: str, here, at: int):
         """检查这次请求。返回 (服务端, 请求, 许可)，不对的时候第三个是 None，第一个换成要回的话。"""
@@ -67,27 +67,27 @@ def build(kit, center: Center) -> APIRouter:
         slow_down(asks, tag)
         query = request.url.query
         if len(query) > 4000:
-            raise HTTPException(414, "地址太长了")
+            raise HTTPException(414, "地址过长")
         answer, _, grant = grant_for(db, query, None, center.clock())
         if grant:
             return RedirectResponse(f"{center.home}/#sso={center.hold(query)}", 303)
-        return answer if "location" in answer.headers else PlainTextResponse("这个程序没有登记，或者回跳地址对不上，不能从这里登录。", 400)
+        return answer if "location" in answer.headers else PlainTextResponse("应用未注册或回调地址不匹配，无法登录。", 400)
 
     @api.post("/admin/sso/continue", dependencies=[on])
     def go_on(body: Ticket, request: Request, me: Me, db: Db):
         """登录好了接着走，返回该跳到哪里。那个程序要求重新验证时回 428"""
         found = center.held(body.ticket)
         if not found:
-            raise HTTPException(410, "等得太久了，回到刚才的程序再点一次登录")
+            raise HTTPException(410, "登录已超时，请返回应用重新登录")
         (at, query), here = found, kit.service("login").session(request)
         if not here:
             raise HTTPException(401, "请先登录")
         server, ask, grant = grant_for(db, query, here, at)
         if grant and "login" in grant.interactions:
-            raise HTTPException(428, "要再验证一次身份")
+            raise HTTPException(428, "需要验证身份")
         answer = server.create_authorization_response(ask, grant_user=here, grant=grant) if grant else server
         if "location" not in answer.headers:
-            raise HTTPException(400, "这个程序没有登记，或者回跳地址对不上")
+            raise HTTPException(400, "应用未注册或回调地址不匹配")
         if grant and "code" in parse_qs(urlsplit(answer.headers["location"]).query):
             host.audit(db, me, "sso.login", grant.client.id, request=request)
         db.commit()
