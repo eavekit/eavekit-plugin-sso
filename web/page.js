@@ -6,7 +6,7 @@ import { ago, inZone, page } from './parts.js'
 export const createPage = host => {
   inZone(host)
   const sso = createSso(host, { reactive }), { s } = sso
-  return page('sso', '单点登录应用', {
+  return page('sso', '单点登录', {
     load: () => sso.load(), fresh: true,
     view: k => [
       s.apps.length ? h('ul', s.apps.map(a => k.row(a.id, a.name, [a.hosts.join('，'), a.used ? `上次登录：${ago(a.used)}` : '从未登录']))) : k.none('暂无应用，请在服务器配置中添加'),
