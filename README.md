@@ -2,25 +2,32 @@
 
 # 单点登录
 
-让多个应用使用本站账号登录。不必在每个应用里分别登记设备。
+[![版本](https://img.shields.io/badge/%E7%89%88%E6%9C%AC-0.2.7-blue)](https://github.com/eavekit/eavekit-plugin-sso/releases/latest)
+[![测试](https://github.com/eavekit/eavekit-plugin-sso/actions/workflows/check.yml/badge.svg?event=pull_request)](https://github.com/eavekit/eavekit-plugin-sso/actions/workflows/check.yml)
+[![框架](https://img.shields.io/badge/%E6%A1%86%E6%9E%B6-%E2%89%A5%200.1.25-blue)](https://github.com/eavekit/eavekit/releases)
+[![Python](https://img.shields.io/badge/Python-%E2%89%A5%203.12-blue)](https://www.python.org/downloads/)
+
+让多个应用使用本站账号登录。
 
 ## 做什么
 
-- 用标准的 OpenID Connect，支持它的程序填几项就能接上。
-- 那个程序只拿到一份签过名的证明：这是站长、什么时候登录的、用的哪种方式。
-- 只认你登记过的程序和回跳地址，差一个字都不跳。
-- 看得到每个程序最近一次登录是什么时候。
-- 签名钥匙能定期自己换。
+- 使用标准的 OpenID Connect，支持该标准的应用填写几项设置即可接入，无需在每个应用中分别登记设备。
+- 应用只获得一份已签名的身份证明，包含站长身份、登录时间和登录方式。
+- 只接受已登记的应用和回调地址，不完全一致时不跳转。
+- 查看每个应用最近一次登录的时间。
+- 签名密钥可以定期自动轮换。
 
-不做的：
+不支持：
 
-- 不给访问站点数据的权限，不管那个程序里能做什么，也不管它自己的登录状态。
-- 程序不能自己来登记，只能由站长写在设置里。
-- 在这里退出，别的程序不会跟着退出。
+- 授予访问站点数据的权限，也不管理应用内的权限和登录状态。
+- 应用自行登记，只能由站长在设置中填写。
+- 统一退出，在本站退出登录后，其他应用不会一起退出。
 
-**登录中心停了，新的登录就进不来**，所以每个程序都要另外留一条自己的路。登录怎么走、为什么这样取舍，见 [docs/how-it-works.md](docs/how-it-works.md)。
+**单点登录停止运行时，应用无法通过它登录**，因此每个应用都需要另外保留一种登录方式。登录流程和设计取舍见 [docs/how-it-works.md](docs/how-it-works.md)。
 
 ## 安装和开关
+
+需要协议 0.1，支持 SQLite、PostgreSQL、MySQL 和 MariaDB，创建插件时无需参数。
 
 ```bash
 pip install vendor/*.whl
@@ -30,34 +37,38 @@ pip install vendor/*.whl
 kit = Kit(Site(), [Login(), Sso()])
 ```
 
-1. 填 `sso_origin` 和 `sso_apps` 才会开，空着时公开的接口都回 404。写法：
+1. 填写 `sso_origin` 和 `sso_apps` 后启用，留空时公开的接口都返回 404。写法：
 
 ```json
 [{"id": "notes", "name": "便签", "secret": "随机的，至少 32 个字符", "back": "https://notes.example.com/back"}]
 ```
 
-   `id` 只能用小写字母、数字和横线。`back` 是登录完送回哪里，要 https，可以写成 `["…", "…"]` 登记几个。启动时写错就报错；运行中改错就先关着，日志里会说，不带密钥。
+   `id` 只能使用小写字母、数字和横线。`back` 为登录后的回调地址，需要使用 https，可以写成 `["…", "…"]` 登记多个。启动时填写有误会报错；运行中填写有误时停用，并在日志中说明，日志不包含密钥。
 
-2. 在那个程序里填：
+2. 在应用中填写：
 
-| 要填的 | 填什么 |
+| 项目 | 内容 |
 |---|---|
-| 发行方（issuer） | `https://后台域名/v1/sso`，别的地址它会自己找到 |
-| 程序编号（client id）和密钥 | 上面的 `id` 和 `secret` |
+| 发行方（issuer） | `https://后台域名/v1/sso`，其他地址自动获取 |
+| 应用编号（client id）和密钥 | 上面的 `id` 和 `secret` |
 | 范围（scope） | `openid profile` |
-| PKCE | 打开，用 `S256` |
+| PKCE | 启用，使用 `S256` |
 
-3. 页面要做一件事：地址是 `#sso=一串` 时，登录好以后把那一串交给 `POST /admin/sso/continue`，再跳到它回的 `to`。逻辑在 `web/index.js`。
+3. 登录页面需要处理 `#sso=一串` 形式的地址：登录后将该内容提交给 `POST /admin/sso/continue`，再跳转到返回的 `to`。逻辑在 `web/index.js` 中。
 
-页面用现成的：`import sso from 'eavekit-sso-web/page.js'`，把 `sso(host)` 放进 `createKit` 的 `plugins`。装了插件管理的站点，在后台装上就有。接住别的程序送来的人，还要站点在登录页做，见上面第 3 步。
+安装了插件管理的站点，在后台安装后即可使用。自行接入页面时：
 
-要协议 0.1，SQLite、PostgreSQL、MySQL、MariaDB 都行，不用参数。
+```js
+import sso from 'eavekit-sso-web/page.js'
+```
 
-不要它：清空 `sso_apps` 就停了，不用重启；或者从清单里去掉，重启。
+将 `sso(host)` 放进 `createKit` 的 `plugins`。从其他应用跳转来的登录，仍需要站点按第 3 步处理。
+
+停用：清空 `sso_apps` 后立即停用，无需重启；或从清单中移除插件，然后重启。
 
 ## 依赖
 
-- 要一起装：[登录](https://github.com/eavekit/eavekit-plugin-login) 0.2.x、[安全防护](https://github.com/eavekit/eavekit-plugin-safety) 0.1.x。站点自己给 `login`、`vault`、`safety` 的，在 `site.toml` 里写明替代，不然启动时报错，报错里有写法：
+- 要一起装：[登录](https://github.com/eavekit/eavekit-plugin-login) 0.2.x、[安全防护](https://github.com/eavekit/eavekit-plugin-safety) 0.1.x。站点自行提供 `login`、`vault`、`safety` 时，在 `site.toml` 中写明替代，否则启动时报错，报错中有写法：
 
 ```toml
 [replace]
@@ -65,99 +76,63 @@ kit = Kit(Site(), [Login(), Sso()])
 "eavekit/eavekit-plugin-safety" = "site"
 ```
 
-- 必须有的：三个能力，由站点或别的插件提供。
+- 必需：三个能力，由站点或其他插件提供。
 
-| 能力 | 用到的 |
+| 能力 | 使用的函数 |
 |---|---|
-| `login` | `session(request)` 这个请求是哪次登录，要有 `id`、`verified`（毫秒）、`way`；`sessions(db, user)` 还登录着的，看那次登录退出没有。站点的 `host.user()` 也要由它来认人 |
-| `vault` | `seal(用途, 文字)`、`open(用途, 密文)` 打不开抛 `ValueError`，`tag(用途, 值)`。用途是 `sso.key`、`sso.ticket`、`ip`，封出来的要能直接放进地址 |
-| `safety` | `limiter(几次, 几秒)`，它的 `hit(谁)` 说还行不行 |
+| `login` | `session(request)` 返回请求对应的登录，需要包含 `id`、`verified`（毫秒）和 `way`；`sessions(db, user)` 返回仍在登录的设备，用于检查该次登录是否已退出。站点的 `host.user()` 也需要通过它识别用户 |
+| `vault` | `seal(用途, 文字)` 加密，`open(用途, 密文)` 解密，无法解密时抛出 `ValueError`，`tag(用途, 值)` 计算指纹。用途为 `sso.key`、`sso.ticket`、`ip`，加密结果需要能直接放入网址 |
+| `safety` | `limiter(次数, 秒数)` 返回限频器，其 `hit(谁)` 返回是否允许 |
 
-- 给别人用的：能力 `sso`。`new_key(db)` 马上换一把签名钥匙，不提交；`issuer` 是发行方。
-- 不连外面的服务。
+- 提供给其他插件：能力 `sso`。`new_key(db)` 立即更换签名密钥，不提交事务；`issuer` 为发行方。
+- 不连接外部服务。
 
 ## 设置
 
-| 键 | 名字 | 默认 | 说明 |
+| 键 | 名称 | 默认 | 说明 |
 |---|---|---|---|
-| `sso_origin` | 后台的地址 | 空 | 比如 `https://admin.example.com`，后面不带斜杠。**定了就不能改** |
-| `sso_apps` | 单点登录应用 | 空 | JSON，写法见上面。包含密钥，加密保存。留空则停用 |
-| `sso_owner` | 站长的名字 | `站长` | 写在证明的 `name` 里 |
-| `sso_localhost` | 允许本机回调地址 | 关 | 仅供本机调试时启用，才能用 `http://localhost` |
-| `sso_key_days` | 签名密钥轮换周期 | `0` | 0 到 3650 天，0 表示不自动轮换，少于 7 天按 7 天计算。旧的再公布一天，各程序会自己来取新的 |
+| `sso_origin` | 后台的地址 | 空 | 例如 `https://admin.example.com`，末尾不带斜杠。**设置后不能修改** |
+| `sso_apps` | 单点登录应用 | 空 | JSON，写法见[安装和开关](#安装和开关)。包含密钥，加密保存。留空则停用 |
+| `sso_owner` | 站长的名字 | `站长` | 写入身份证明的 `name` |
+| `sso_localhost` | 允许本机回调地址 | 关 | 仅供本机调试时启用，启用后才能使用 `http://localhost` |
+| `sso_key_days` | 签名密钥轮换周期 | `0` | 0 到 3650 天，0 表示不自动轮换，少于 7 天按 7 天计算。旧密钥继续公布一天，各应用会自动获取新密钥 |
 
 ## 权限
 
-没有。登录了就能用。
+没有。登录后即可使用。
 
 ## 接口
 
 | 接口 | 谁能调 | 做什么 |
 | --- | --- | --- |
-| `GET /v1/sso/.well-known/openid-configuration` | 公开，标准的说明文件，各程序靠它找到别的地址 | OpenID Connect 的说明文件 |
-| `GET /v1/sso/keys` | 公开，只有公钥，各程序拿它核对身份证明是不是这里签的 | 签名钥匙的公开部分 |
-| `GET /v1/sso/authorize` | 公开，别的程序把人送到这里。只核对程序和回跳地址，然后转到管理页，登录了才往下走 | 登录的入口。没登记的程序和不对的回跳地址在这里就停下，不会跳走 |
-| `POST /admin/sso/continue` | 登录 | 登录好了接着走，返回该跳到哪里。那个程序要求重新验证时回 428 |
-| `POST /v1/sso/token` | 公开，各程序的服务器来换身份证明，凭自己的密钥、授权码和 PKCE | 用授权码换身份证明 |
-| `GET /admin/sso` | 登录 | 登记了哪些程序，只给名字、域名和最近一次登录 |
+| `GET /v1/sso/.well-known/openid-configuration` | 公开，标准的配置文件，供应用获取其他地址 | 返回 OpenID Connect 的配置 |
+| `GET /v1/sso/keys` | 公开，只包含公钥，供应用验证身份证明 | 返回签名密钥的公开部分 |
+| `GET /v1/sso/authorize` | 公开，由其他应用跳转而来。只核对应用和回调地址，然后转到管理页面，登录后才继续 | 登录的入口。应用未登记或回调地址不正确时停止，不跳转 |
+| `POST /admin/sso/continue` | 登录 | 登录后继续，返回需要跳转的地址。应用要求重新验证时返回 428 |
+| `POST /v1/sso/token` | 公开，由应用的服务器调用，凭密钥、授权码和 PKCE | 用授权码换取身份证明 |
+| `GET /admin/sso` | 登录 | 列出已登记的应用，只返回名称、域名和最近一次登录 |
 
 ## 数据表
 
 | 表 | 存什么 | 有没有个人信息 |
 |---|---|---|
-| `sso_keys` | 签名用的钥匙，加密。换下来的再公布一天 | 没有 |
-| `sso_used` | 每个程序最近一次登录成功是什么时候 | 站长登录的时间 |
-| `sso_codes` | 发出去还没用的授权码，只存指纹 | 没有 |
+| `sso_keys` | 签名密钥，已加密。更换后旧密钥继续公布一天 | 没有 |
+| `sso_used` | 每个应用最近一次登录成功的时间 | 站长登录的时间 |
+| `sso_codes` | 已发出、尚未使用的授权码，只保存指纹 | 没有 |
 
 ## 停用和移除
 
-清空 `sso_apps` 就停了，各程序自己的登录状态不受影响，只是不能再从这里登录。先确认每个程序都有别的路进。不再要了，删三张 `sso_` 开头的表；以后重装会换新的签名钥匙，各程序会自己来取。
+清空 `sso_apps` 后停用，各应用现有的登录状态不受影响，只是无法再通过本站登录。停用前确认每个应用都有其他登录方式。
+
+不再使用时，删除三张 `sso_` 开头的表。重新安装后使用新的签名密钥，各应用会自动获取。
 
 ## 升级记录
 
 ### 0.2.7
 
-后台的按钮、提示、报错和设置名换成软件里通行的说法，例如“多久换一次签名钥匙”改成“签名密钥轮换周期”。设置的键、存着的值和接口都没有变，不用重新填。
+各版本的更新内容、升级方法和能否回退，见 [CHANGELOG.md](CHANGELOG.md)。
 
-最低要求没有变，没有升级步骤，能直接退回 0.2.6。
-
-### 0.2.6
-
-MySQL、MariaDB 也能用了，以前在 MySQL 上换不到登录凭据。别的没有变。
-
-要框架 0.1.25。没有升级步骤，能直接退回 0.2.5。
-
-### 0.2.5
-
-前端的写法换成 `blocks`，`ssoPlugin({ menus })` 改成 `ssoPlugin({ blocks })`，页面和地址不变。写明了库里哪几列是加密的，换主密钥前站点能自己核对，不用另外记。带上两张截图，插件管理 0.5.0 起在市场里看得到。页面上的时间按站点设的时区写（`host.zone`），站点没说就按设备的。
-
-要框架 0.1.23，它不再认老写法。没有升级步骤。要退回 0.2.4，框架一起退到 0.1.22。
-
-### 0.2.4
-
-写上了标签，简介换成好懂的一句，插件管理 0.3.2 起看得到。功能没变，没有升级步骤，能直接退回 0.2.3。
-
-### 0.2.3
-
-后台有现成的一页，看有哪些程序能用这里登录，装了插件管理的站点，装上就有。要框架 0.1.10。自己给 `login`、`vault`、`safety` 的站点，升级时在 `site.toml` 加上“依赖”里写的替代。没有升级步骤，能直接退回 0.2.2。
-
-### 0.2.2
-
-换钥匙的天数只收 0 到 3650，不到 7 天的按 7 天算。已经存着的不合范围，当成不自动换，记进日志，不再挡住启动。没有升级步骤。要退回 0.2.1，填过 1 到 6 天的先改成 7，不然起不来。
-
-### 0.2.1
-
-后台能按名字找到它来安装。改设置都要重新验证身份，站长的名字除外。要框架 0.1.5。没有升级步骤，能直接退回 0.2.0。
-
-### 0.2.0
-
-能看到每个程序最近一次登录，能定期自动换签名钥匙，默认不换。各程序来取公钥快了很多。多一张表 `sso_used`，由 `kit.prepare()` 自己建。没有升级步骤，能直接退回 0.1.0。
-
-### 0.1.0
-
-第一版，没有升级步骤。原来就有这两张表的站点直接接着用，后台地址没变的话各程序不用重新登记。
-
-## 动手改
+## 开发
 
 ```bash
 pip install vendor/*.whl
@@ -165,4 +140,8 @@ pip install --find-links vendor -e '.[dev]'
 pytest && (cd web && node --test)
 ```
 
-[怎么测](https://github.com/eavekit/eavekit/blob/main/docs/test-a-plugin.md) · [怎么发版](https://github.com/eavekit/eavekit/blob/main/docs/release.md)
+[测试方法](https://github.com/eavekit/eavekit/blob/main/docs/test-a-plugin.md) · [发版方法](https://github.com/eavekit/eavekit/blob/main/docs/release.md)
+
+## 许可证
+
+未公开，暂无许可证。
