@@ -1,9 +1,9 @@
 """单点登录：别的程序用这个站点的账号登录，标准的 OpenID Connect。声明和接线放这里。"""
 
-from eavekit import Plugin, Setting, Task
+from eavekit import Permission, Plugin, Setting, Task
 
 from .api import build
-from .center import Center
+from .center import READ, USE, Center
 from .store import Base
 
 
@@ -12,17 +12,18 @@ class Sso(Plugin):
     title = "单点登录"
     tags = ("登录",)
     protocol = "0.1"
-    version = "0.2.7"
+    version = "0.2.8"
     project = "eavekit/eavekit-plugin-sso"
-    depends = ("eavekit/eavekit-plugin-login >=0.2,<0.3", "eavekit/eavekit-plugin-safety >=0.1,<0.2")
+    depends = ("eavekit/eavekit-plugin-login >=0.2,<0.4", "eavekit/eavekit-plugin-safety >=0.1,<0.2")
     needs = ("login", "vault", "safety")
     provides = ("sso",)
     metadata = Base.metadata
     sealed = (("sso_keys", "sealed", "sso.key"),)
+    permissions = (Permission(USE, "使用单点登录", "单点登录"), Permission(READ, "查看单点登录应用", "单点登录"))
     settings = (
         Setting("sso_origin", "后台的地址", "", "比如 https://admin.example.com，后面不带斜杠。设置后请勿更改，否则各应用会将其视为另一个登录中心", careful=True),
         Setting("sso_apps", "单点登录应用", "", "JSON 格式，见说明文档。包含密钥，加密保存。留空则停用", secret=True, careful=True),
-        Setting("sso_owner", "站长的名字", "站长", "写入提供给各应用的身份令牌"),
+        Setting("sso_owner", "站长的名字", "", "写入提供给各应用的身份令牌，只用于编号为 1 的账号。留空则使用该账号的名称"),
         Setting("sso_localhost", "允许本机回调地址", False, "仅供本机调试时启用", careful=True),
         Setting("sso_key_days", "签名密钥轮换周期", 0, "0 到 3650，0 表示不自动轮换，少于 7 天按 7 天计算", least=0, most=3650, careful=True),
     )

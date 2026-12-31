@@ -15,4 +15,4 @@ export const createPage = host => {
   })
 }
 
-export default host => ssoPlugin({ blocks: [{ id: 'all', path: '/sso', title: '单点登录', component: createPage(host), fits: ['page'] }] })
+export default host => ssoPlugin({ blocks: [{ id: 'all', path: '/sso', title: '单点登录', component: createPage(host), perm: 'sso:read', fits: ['page'] }] })

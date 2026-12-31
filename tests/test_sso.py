@@ -248,7 +248,7 @@ def test_off_until_an_app_is_written(bench):
 
 
 def test_too_many_tries(bench):
-    assert [arrive(bench)[1].status_code for _ in range(61)] == [303] * 60 + [429]
+    assert [arrive(bench)[1].status_code for _ in range(301)] == [303] * 300 + [429]
 
 
 @pytest.mark.parametrize("bad", [{"id": 1}, {"secret": 10**40}, {"back": None}, {"back": [1]}, {"name": None}])

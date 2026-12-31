@@ -1,8 +1,9 @@
-"""把 Authlib 接到这里的数据库和登录上。协议的检查都由 Authlib 做，这里只说：有哪些程序、码存在哪、站长是谁。
+"""把 Authlib 接到这里的数据库和登录上。协议的检查都由 Authlib 做，这里只说：有哪些程序、码存在哪、登录的是谁。
 
 只开授权码加 PKCE（S256，谁都要带），程序用密钥换令牌。别的做法都没有注册，来了就拒绝。
 """
 import json
+from dataclasses import dataclass
 from functools import cached_property
 from secrets import compare_digest, token_urlsafe
 from urllib.parse import parse_qs
@@ -58,6 +59,16 @@ class App(ClientMixin):
         return kind == "authorization_code"
 
 
+@dataclass(frozen=True)
+class User:
+    """证明说的那个人。id 是站点给他的编号，也就是证明里的 sub；session 是他的哪一次登录。"""
+    id: int
+    name: str
+    session: str
+    verified: int = 0
+    way: str = ""
+
+
 class Payload(OAuth2Payload):
     def __init__(self, *parts: str):
         self.parts = parts
@@ -92,7 +103,7 @@ class Ask(OAuth2Request):
 
 class Visit(AuthorizationSessionMixin):
     """现在的这次登录，还没登录就是空的。asked_at 是那个程序把人送过来的时间，它要求重新登录时，要在这之后验证过才算。"""
-    def __init__(self, here, asked_at: int):
+    def __init__(self, here: User | None, asked_at: int):
         self.here, self.asked_at = here, asked_at
 
     def get_user(self):
@@ -108,14 +119,14 @@ class Visit(AuthorizationSessionMixin):
         return self.here.verified // 1000 if self.here and interaction == "login" else None
 
     def is_consent_needed(self, request):
-        return False  # 能来登录的都是站长自己登记的
+        return False  # 能来登录的程序都是站点自己登记的
 
     def get_amr(self):
         return [self.here.way]
 
 
 class Code(AuthorizationCodeMixin):
-    def __init__(self, asked: dict, user):
+    def __init__(self, asked: dict, user: User):
         self.asked, self.user = asked, user
         self.code_challenge, self.code_challenge_method = asked["challenge"], "S256"
 
@@ -177,9 +188,9 @@ class Pkce(CodeChallenge):
 
 
 class IdToken(OpenIDCode):
-    def __init__(self, issuer: str, name: str):
+    def __init__(self, issuer: str):
         super().__init__()
-        self.issuer, self.name = issuer, name
+        self.issuer = issuer
 
     def exists_nonce(self, nonce, request):
         return False  # 重放靠码只能用一次挡住，nonce 由那个程序自己核对
@@ -191,7 +202,7 @@ class IdToken(OpenIDCode):
         return {"iss": self.issuer, "exp": self.server.center.clock() + TOKEN_SECONDS}
 
     def generate_user_info(self, user, scope, claims):
-        return UserInfo(sub=str(user.id), name=self.name).filter(scope, claims)
+        return UserInfo(sub=str(user.id), name=user.name).filter(scope, claims)
 
 
 class Server(AuthorizationServer):
@@ -200,7 +211,7 @@ class Server(AuthorizationServer):
         self.center, self.db = center, db
         # 协议要求给一个访问令牌。这里没有能用它打开的东西，所以随便给一个，不记下来
         self.register_token_generator("default", BearerTokenGenerator(lambda *_, **__: token_urlsafe(32), expires_generator=lambda *_: 60))
-        self.register_grant(CodeGrant, [Pkce(), IdToken(center.issuer, center.host.setting("sso_owner"))])
+        self.register_grant(CodeGrant, [Pkce(), IdToken(center.issuer)])
 
     def query_client(self, client_id):
         return self.center.apps.get(client_id)

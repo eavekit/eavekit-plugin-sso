@@ -1,3 +1,4 @@
+from dataclasses import replace
 from typing import Annotated, Any
 from urllib.parse import parse_qs, urlsplit
 
@@ -8,8 +9,10 @@ from fastapi.responses import PlainTextResponse, RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
-from .center import PATH, Center
+from .center import PATH, READ, USE, Center
 from .oidc import ALG, SCOPES, Ask, Server, Visit
+
+TRIES = 300  # 15 分钟内同一个来源最多几次。一个单位的人常常共用一个地址，应用也是用一台服务器替所有人来换
 
 
 class Ticket(BaseModel):
@@ -23,7 +26,7 @@ async def raw(request: Request) -> str:
 
 def build(kit, center: Center) -> APIRouter:
     host, api = kit.host, APIRouter()
-    asks, swaps = kit.service("safety").limiter(60, 900), kit.service("safety").limiter(60, 900)
+    asks, swaps = kit.service("safety").limiter(TRIES, 900), kit.service("safety").limiter(TRIES, 900)
 
     def visitor(request: Request) -> str:
         return kit.service("vault").tag("ip", host.client_ip(request))
@@ -32,7 +35,7 @@ def build(kit, center: Center) -> APIRouter:
         if not center.apps:
             raise HTTPException(404, "未启用单点登录")
 
-    Db, Me, Tag, on = Annotated[Session, host.db()], Annotated[Any, host.user()], Annotated[str, Depends(visitor)], Depends(is_on)
+    Db, Tag, on = Annotated[Session, host.db()], Annotated[str, Depends(visitor)], Depends(is_on)
 
     def slow_down(limiter, tag: str) -> None:
         if not limiter.hit(tag):
@@ -74,7 +77,7 @@ def build(kit, center: Center) -> APIRouter:
         return answer if "location" in answer.headers else PlainTextResponse("应用未注册或回调地址不匹配，无法登录。", 400)
 
     @api.post("/admin/sso/continue", dependencies=[on])
-    def go_on(body: Ticket, request: Request, me: Me, db: Db):
+    def go_on(body: Ticket, request: Request, me: Annotated[Any, host.user(USE)], db: Db):
         """登录好了接着走，返回该跳到哪里。那个程序要求重新验证时回 428"""
         found = center.held(body.ticket)
         if not found:
@@ -82,10 +85,14 @@ def build(kit, center: Center) -> APIRouter:
         (at, query), here = found, kit.service("login").session(request)
         if not here:
             raise HTTPException(401, "请先登录")
-        server, ask, grant = grant_for(db, query, here, at)
+        user = center.user(db, me.id, here.id)
+        if not user:
+            raise HTTPException(403, "无法确认账号或权限，不能使用单点登录")
+        user = replace(user, verified=here.verified, way=here.way)
+        server, ask, grant = grant_for(db, query, user, at)
         if grant and "login" in grant.interactions:
             raise HTTPException(428, "需要验证身份")
-        answer = server.create_authorization_response(ask, grant_user=here, grant=grant) if grant else server
+        answer = server.create_authorization_response(ask, grant_user=user, grant=grant) if grant else server
         if "location" not in answer.headers:
             raise HTTPException(400, "应用未注册或回调地址不匹配")
         if grant and "code" in parse_qs(urlsplit(answer.headers["location"]).query):
@@ -102,7 +109,7 @@ def build(kit, center: Center) -> APIRouter:
         return answer
 
     @api.get("/admin/sso")
-    def apps(me: Me, db: Db):
+    def apps(me: Annotated[Any, host.user(READ)], db: Db):
         """登记了哪些程序，只给名字、域名和最近一次登录"""
         used = center.used(db)
         return {"issuer": center.issuer, "apps": [{"id": a.id, "name": a.name, "hosts": sorted({urlsplit(b).netloc for b in a.back}), "used": used.get(a.id)}

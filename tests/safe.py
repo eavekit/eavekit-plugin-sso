@@ -8,8 +8,9 @@ from eavekit import Plugin
 from fastapi import Depends, HTTPException, Request
 
 
+@dataclass(frozen=True)
 class Me:
-    id = 1
+    id: int = 1
 
 
 @dataclass
@@ -17,6 +18,7 @@ class Here:
     id: str
     verified: int
     way: str = "link"
+    user: int = 1
 
 
 class Limiter:
@@ -35,7 +37,7 @@ class Safe(Plugin):
         kit.provide("vault", self)
         kit.provide("safety", self)
         kit.provide("login", self)
-        self.logins = {}
+        self.logins, self.host = {}, kit.host
 
     def tag(self, use, value):
         return hashlib.sha256(f"{use}|{value}".encode()).hexdigest()[:32]
@@ -53,9 +55,12 @@ class Safe(Plugin):
 
     def user(self, *perms):
         def who(request: Request):
-            if request.headers.get("x-login") not in self.logins:
+            here = self.logins.get(request.headers.get("x-login"))
+            if not here:
                 raise HTTPException(401)
-            return Me()
+            if not all(self.host.can(Me(here.user), p) for p in perms):
+                raise HTTPException(403, "没有权限")
+            return Me(here.user)
 
         return Depends(who)
 
@@ -63,4 +68,4 @@ class Safe(Plugin):
         return self.logins.get(request.headers.get("x-login"))
 
     def sessions(self, db, user):
-        return [{"id": here.id} for here in self.logins.values()]
+        return [{"id": here.id} for here in self.logins.values() if here.user == user.id]

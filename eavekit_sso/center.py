@@ -11,7 +11,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .oidc import ALG, App
+from .oidc import ALG, App, User
 from .store import SsoCode, SsoKey, SsoUsed, digest, new_id, now_ms
 
 log = logging.getLogger("eavekit.sso")
@@ -19,6 +19,7 @@ log = logging.getLogger("eavekit.sso")
 CODE_MS, DAY = 60_000, 86_400_000
 WAIT = 600  # 从那个程序过来以后，10 分钟内要登录好
 PATH = "/v1/sso"
+USE, READ = "sso:use", "sso:read"
 
 
 def _apps(text: str, local: bool) -> dict[str, App]:
@@ -107,19 +108,49 @@ class Center:
             return None
         return (at, query) if self.clock() - at < WAIT else None
 
+    # ---------- 是谁 ----------
+    def user(self, db: Session, id: int | None, session: str) -> User | None:
+        """这个人现在能不能用单点登录：账号在、没停用、有权限，那次登录是他的、还没退出。
+
+        发授权码和换身份证明时各查一次。查不到、查出错都当作不能，不会换成别人。"""
+        try:
+            return self._user(db, id, session)
+        except Exception:
+            log.exception("单点登录查不到用户 %s 的账号或权限，已拒绝", id)
+            db.rollback()
+            return None
+
+    def _user(self, db: Session, id: int | None, session: str) -> User | None:
+        if type(id) is not int or id < 1:
+            return None
+        given = self.host.setting("sso_owner") if id == 1 else ""
+        if "people" in self.host.capabilities:
+            me, told = self.host.person(db, id), self.host.people(db, [id]).get(id)
+            if not me or me.id != id or not told or told.id != id or not told.active or not self.host.can(me, USE):
+                return None
+            name = given or told.name
+        elif id == 1:  # 不能查人的站点只有一个账号，权限在发授权码时由 host.user 查过
+            me, name = Only(), given or "站长"
+        else:
+            log.warning("站点没有提供 people，单点登录无法核对用户 %s，已拒绝", id)
+            return None
+        here = any(s["id"] == session for s in self.kit.service("login").sessions(db, me))
+        return User(id, name, session) if here else None
+
     # ---------- 授权码 ----------
-    def keep_code(self, db: Session, code: str, app: App, here, asked: dict) -> None:
-        db.add(SsoCode(hash=digest(code), app=app.id, session=here.id, asked=asked, until=now_ms() + CODE_MS))
+    def keep_code(self, db: Session, code: str, app: App, user: User, asked: dict) -> None:
+        db.add(SsoCode(hash=digest(code), app=app.id, session=user.session, user_id=user.id, asked=asked, until=now_ms() + CODE_MS))
 
     def take_code(self, db: Session, code: str, app: App):
         """拿一次就没了，同时来两个也只有一个拿得到。"""
-        row = db.execute(select(SsoCode.app, SsoCode.session, SsoCode.asked, SsoCode.until).where(SsoCode.hash == digest(code))).first()
+        row = db.execute(select(SsoCode.app, SsoCode.session, SsoCode.user_id, SsoCode.asked, SsoCode.until).where(SsoCode.hash == digest(code))).first()
         if not row or db.execute(delete(SsoCode).where(SsoCode.hash == digest(code))).rowcount != 1:  # 删得掉的那个才算拿到
             return None
+        db.commit()  # 先作废再查人，后面出错也不能再用
         if row.app != app.id or row.until <= now_ms():
             return None
-        me = Owner()
-        return (row.asked, me) if any(s["id"] == row.session for s in self.kit.service("login").sessions(db, me)) else None
+        user = self.user(db, row.user_id, row.session)
+        return (row.asked, user) if user else None
 
     # ---------- 谁来过 ----------
     def came(self, db: Session, app: str) -> None:
@@ -198,6 +229,6 @@ class Center:
                 self.new_key(db)
 
 
-class Owner:
-    """只有一个站长，编号固定是 1，也就是证明里的 sub。"""
+class Only:
+    """不能查人的站点上唯一的账号。"""
     id = 1

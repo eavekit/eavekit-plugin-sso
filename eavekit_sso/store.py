@@ -44,5 +44,6 @@ class SsoCode(Base):
     hash: Mapped[str] = mapped_column(String(64), primary_key=True)
     app: Mapped[str] = mapped_column(String(40))
     session: Mapped[str] = mapped_column(String(32))  # 是在哪次登录里发的，那次退出了就作废
+    user_id: Mapped[int | None]  # 发给谁的。旧版本发的没有，一律作废
     asked: Mapped[dict] = mapped_column(JSON)  # 回跳地址、范围、nonce、PKCE、登录时间和方式
     until: Mapped[int]
