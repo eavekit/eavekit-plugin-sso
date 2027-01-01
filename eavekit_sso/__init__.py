@@ -12,7 +12,7 @@ class Sso(Plugin):
     title = "单点登录"
     tags = ("登录",)
     protocol = "0.1"
-    version = "0.2.8"
+    version = "0.2.9"
     project = "eavekit/eavekit-plugin-sso"
     depends = ("eavekit/eavekit-plugin-login >=0.2,<0.4", "eavekit/eavekit-plugin-safety >=0.1,<0.2")
     needs = ("login", "vault", "safety")

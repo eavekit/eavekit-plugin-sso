@@ -1,9 +1,11 @@
 [project]
 name = "eavekit-sso"
-version = "0.2.8+eave"  # 发版改这里、插件类里的 version、web/package.json、CHANGELOG.md 和 README.md 的升级记录，测试会核对
+version = "0.2.9+eave"  # 发版改这里、插件类里的 version、web/package.json、CHANGELOG.md 和 README.md 的升级记录，测试会核对
 description = "让多个应用使用本站账号登录"
 readme = "README.md"
 requires-python = ">=3.12"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 dependencies = ["eavekit>=0.1.25,<0.2", "authlib>=1.10,<1.11", "joserfc>=1.8"]
 
 [project.optional-dependencies]
