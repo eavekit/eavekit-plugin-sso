@@ -5,7 +5,7 @@ import re
 import time
 from urllib.parse import urlsplit
 
-from eavekit import sql
+from eavekit import Host, sql
 from joserfc.jwk import KeySet, RSAKey
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
@@ -125,8 +125,15 @@ class Center:
             return None
         given = self.host.setting("sso_owner") if id == 1 else ""
         if "people" in self.host.capabilities:
-            me, told = self.host.person(db, id), self.host.people(db, [id]).get(id)
-            if not me or me.id != id or not told or told.id != id or not told.active or not self.host.can(me, USE):
+            told = self.host.people(db, [id]).get(id)
+            if not told or told.id != id or not told.active:
+                return None
+            if getattr(self.host.person, "__func__", None) is Host.person:  # 站点没写 person()，没有人可以拿去问 can，改问谁有这个权限
+                me, allowed = told, id in self.host.who_can(db, USE)
+            else:
+                me = self.host.person(db, id)
+                allowed = me and me.id == id and self.host.can(me, USE)
+            if not allowed:
                 return None
             name = given or told.name
         elif id == 1:  # 不能查人的站点只有一个账号，权限在发授权码时由 host.user 查过

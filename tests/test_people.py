@@ -3,7 +3,7 @@ import time
 
 import pytest
 from conftest import Bench, Site
-from eavekit import Person
+from eavekit import Host, Person
 from fakeapp import arrive, back, swap, ticket
 from fastapi.testclient import TestClient
 from joserfc import jwt
@@ -188,3 +188,53 @@ def test_codes_from_the_old_version(town):
     assert column["nullable"]
     proof, code = town.code(2)
     assert town.said(swap(town, code, proof))["sub"] == "2"
+
+
+class NoPerson(Many):
+    """写了 people 能力，但没有实现 person() 的站点。"""
+    person = Host.person
+
+    def who_can(self, db, perm):
+        self.fail("who_can", db)
+        return [i for i, p in self.persons.items() if p.active and perm in self.grants.get(i, ())]
+
+
+@pytest.fixture
+def bare(tmp_path):
+    host = NoPerson(tmp_path)
+    it = Town(host)
+    yield it
+    it.kit.stop()
+    host.eng.dispose()
+
+
+def test_site_without_person(bare):
+    """没有 person() 也能用，每个人还是自己。"""
+    for n, name in ((1, "甲"), (2, "乙")):
+        proof, code = bare.code(n)
+        said = bare.said(swap(bare, code, proof))
+        assert (said["sub"], said["name"]) == (str(n), name)
+    assert bare.go(3, arrive(bare)[1]).status_code == 403
+
+
+@pytest.mark.parametrize("change", [
+    lambda t: t.host.persons.update({2: Person(2, "乙", False)}), lambda t: t.host.persons.pop(2), lambda t: t.host.grants.update({2: set()}),
+    lambda t: t.safe.logins.pop("s2"), lambda t: setattr(t.safe.logins["s2"], "user", 1),
+    lambda t: setattr(t.host, "broken", "people"), lambda t: setattr(t.host, "broken", "who_can"),
+    lambda t: setattr(t.host, "who_can", lambda db, perm: Host.who_can(t.host, db, perm))],
+    ids=["停用", "删除", "收回权限", "退出", "会话换了人", "查人出错", "查权限出错", "没有实现 who_can"])
+def test_site_without_person_is_as_strict(bare, change):
+    proof, code = bare.code(2)
+    change(bare)
+    assert refused(swap(bare, code, proof))
+
+
+def test_broken_person_is_not_skipped(town, monkeypatch):
+    """实现了 person() 但它出错，照样拒绝，不改走别的路。"""
+    def person(db, id):
+        raise NotImplementedError
+
+    proof, code = town.code(2)
+    monkeypatch.setattr(town.host, "person", person)
+    monkeypatch.setattr(town.host, "who_can", lambda db, perm: [1, 2])
+    assert refused(swap(town, code, proof))
