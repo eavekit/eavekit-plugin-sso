@@ -2,7 +2,7 @@
 
 每个版本依次写明更新内容、升级方法和能否回退，最新的在最前。日期为北京时间。安装包见 [Releases](https://github.com/eavekit/eavekit-plugin-sso/releases)。
 
-## 0.2.9 - 未发布
+## 0.2.9 - 2027-01-01
 
 **更新内容**
 
