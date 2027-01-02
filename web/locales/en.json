@@ -1,0 +1,20 @@
+{
+  "page.title": "Single Sign-On",
+  "hosts": "{of}",
+  "used": "Last sign-in: {ago}",
+  "never": "Never signed in",
+  "none": "No apps yet. Add them in the server configuration",
+  "issuer": "Issuer: ",
+  "parts.now": "just now",
+  "parts.minutes": "{n, plural, one {# minute} other {# minutes}} ago",
+  "parts.hours": "{n, plural, one {# hour} other {# hours}} ago",
+  "parts.days": "{n, plural, one {# day} other {# days}} ago",
+  "parts.cancel": "Cancel",
+  "parts.retry": "Retry",
+  "parts.undo": "Undo",
+  "parts.loading": "Loading",
+  "parts.changed": "{added, plural, one {# line} other {# lines}} added, {gone, plural, one {# line} other {# lines}} removed",
+  "parts.same": "No changes. Same as the published version",
+  "parts.changes": "Changes",
+  "parts.more": "{n, plural, one {# more line} other {# more lines}}"
+}

@@ -27,25 +27,25 @@ def _apps(text: str, local: bool) -> dict[str, App]:
     try:
         rows = json.loads(text or "[]")
     except ValueError:
-        raise ValueError("sso_apps 不是 JSON") from None  # 原来的错误里会带着密钥
+        raise ValueError("sso_apps 不是 JSON") from None  # i18n: 启动时的报错。原来的错误里会带着密钥
     if not isinstance(rows, list):
-        raise ValueError("sso_apps 要写成一个列表")
+        raise ValueError("sso_apps 要写成一个列表")  # i18n: 启动时的报错
     for row in rows:
         if not isinstance(row, dict) or set(row) != {"id", "name", "secret", "back"}:
-            raise ValueError("sso_apps 里每个程序都要写 id、name、secret、back 四样")
+            raise ValueError("sso_apps 里每个程序都要写 id、name、secret、back 四样")  # i18n: 启动时的报错
         many = row["back"] if isinstance(row["back"], list) else [row["back"]]
         if not all(isinstance(x, str) for x in (row["id"], row["name"], row["secret"], *many)):
-            raise ValueError("sso_apps 里的值都要写成文字，back 可以是几个文字的列表")
+            raise ValueError("sso_apps 里的值都要写成文字，back 可以是几个文字的列表")  # i18n: 启动时的报错
         if not re.fullmatch(r"[a-z0-9-]{1,40}", row["id"]) or row["id"] in out:
-            raise ValueError(f"sso_apps 里的 id 只能用小写字母、数字和横线，不能重复：{row['id']}")
+            raise ValueError(f"sso_apps 里的 id 只能用小写字母、数字和横线，不能重复：{row['id']}")  # i18n: 启动时的报错
         if len(row["secret"]) < 32:
-            raise ValueError(f"sso_apps 里 {row['id']} 的 secret 太短，至少 32 个字符，用随机的")
+            raise ValueError(f"sso_apps 里 {row['id']} 的 secret 太短，至少 32 个字符，用随机的")  # i18n: 启动时的报错
         for back in many:
             to = urlsplit(back)
             if not (to.scheme == "https" or local and to.scheme == "http" and to.hostname in ("localhost", "127.0.0.1")) or not to.hostname or "#" in back or "*" in back:
-                raise ValueError(f"sso_apps 里 {row['id']} 的回跳地址要写完整的 https 地址：{back}")
+                raise ValueError(f"sso_apps 里 {row['id']} 的回跳地址要写完整的 https 地址：{back}")  # i18n: 启动时的报错
         if not many:
-            raise ValueError(f"sso_apps 里 {row['id']} 没有写回跳地址")
+            raise ValueError(f"sso_apps 里 {row['id']} 没有写回跳地址")  # i18n: 启动时的报错
         out[row["id"]] = App(row["id"], row["name"], row["secret"], many)
     return out
 
@@ -64,7 +64,7 @@ class Center:
     def _ask(self) -> dict[str, App]:
         got, to = _apps(self.host.setting("sso_apps"), self.host.setting("sso_localhost")), urlsplit(self.home)
         if got and (to.scheme != "https" or not to.hostname or to.path):
-            raise ValueError("sso_origin 要写后台的完整地址，比如 https://admin.example.com，后面不带斜杠")
+            raise ValueError("sso_origin 要写后台的完整地址，比如 https://admin.example.com，后面不带斜杠")  # i18n: 启动时的报错
         return got
 
     @property
@@ -137,7 +137,7 @@ class Center:
                 return None
             name = given or told.name
         elif id == 1:  # 不能查人的站点只有一个账号，权限在发授权码时由 host.user 查过
-            me, name = Only(), given or "站长"
+            me, name = Only(), given or "站长"  # i18n: 写进令牌的名字，换来换去各应用会当成改了名
         else:
             log.warning("站点没有提供 people，单点登录无法核对用户 %s，已拒绝", id)
             return None

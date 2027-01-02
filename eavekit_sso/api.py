@@ -3,7 +3,7 @@ from typing import Annotated, Any
 from urllib.parse import parse_qs, urlsplit
 
 from authlib.oauth2 import OAuth2Error
-from eavekit import public
+from eavekit import i18n, public
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import PlainTextResponse, RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field
@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from .center import PATH, READ, USE, Center
 from .oidc import ALG, SCOPES, Ask, Server, Visit
+from .text import T
 
 TRIES = 300  # 15 分钟内同一个来源最多几次。一个单位的人常常共用一个地址，应用也是用一台服务器替所有人来换
 
@@ -33,13 +34,13 @@ def build(kit, center: Center) -> APIRouter:
 
     def is_on() -> None:
         if not center.apps:
-            raise HTTPException(404, "未启用单点登录")
+            raise HTTPException(404, i18n.local(T("off")))
 
     Db, Tag, on = Annotated[Session, host.db()], Annotated[str, Depends(visitor)], Depends(is_on)
 
     def slow_down(limiter, tag: str) -> None:
         if not limiter.hit(tag):
-            raise HTTPException(429, "请求过于频繁，请 15 分钟后重试")
+            raise HTTPException(429, i18n.local(T("slow")))
 
     def grant_for(db: Session, query: str, here, at: int):
         """检查这次请求。返回 (服务端, 请求, 许可)，不对的时候第三个是 None，第一个换成要回的话。"""
@@ -70,31 +71,31 @@ def build(kit, center: Center) -> APIRouter:
         slow_down(asks, tag)
         query = request.url.query
         if len(query) > 4000:
-            raise HTTPException(414, "地址过长")
+            raise HTTPException(414, i18n.local(T("long")))
         answer, _, grant = grant_for(db, query, None, center.clock())
         if grant:
             return RedirectResponse(f"{center.home}/#sso={center.hold(query)}", 303)
-        return answer if "location" in answer.headers else PlainTextResponse("应用未注册或回调地址不匹配，无法登录。", 400)
+        return answer if "location" in answer.headers else PlainTextResponse(i18n.local(T("bad.app.page")), 400)
 
     @api.post("/admin/sso/continue", dependencies=[on])
     def go_on(body: Ticket, request: Request, me: Annotated[Any, host.user(USE)], db: Db):
         """登录好了接着走，返回该跳到哪里。那个程序要求重新验证时回 428"""
         found = center.held(body.ticket)
         if not found:
-            raise HTTPException(410, "登录已超时，请返回应用重新登录")
+            raise HTTPException(410, i18n.local(T("late")))
         (at, query), here = found, kit.service("login").session(request)
         if not here:
-            raise HTTPException(401, "请先登录")
+            raise HTTPException(401, i18n.local(T("first")))
         user = center.user(db, me.id, here.id)
         if not user:
-            raise HTTPException(403, "无法确认账号或权限，不能使用单点登录")
+            raise HTTPException(403, i18n.local(T("no.user")))
         user = replace(user, verified=here.verified, way=here.way)
         server, ask, grant = grant_for(db, query, user, at)
         if grant and "login" in grant.interactions:
-            raise HTTPException(428, "需要验证身份")
+            raise HTTPException(428, i18n.local(T("verify")))
         answer = server.create_authorization_response(ask, grant_user=user, grant=grant) if grant else server
         if "location" not in answer.headers:
-            raise HTTPException(400, "应用未注册或回调地址不匹配")
+            raise HTTPException(400, i18n.local(T("bad.app")))
         if grant and "code" in parse_qs(urlsplit(answer.headers["location"]).query):
             host.audit(db, me, "sso.login", grant.client.id, request=request)
         db.commit()
