@@ -13,6 +13,7 @@ from fakeapp import (
     back,
     get_code,
     go_on,
+    query,
     swap,
     ticket,
 )
@@ -263,3 +264,12 @@ def test_no_address_means_closed(bench):
     assert bench.out.get("/v1/sso/.well-known/openid-configuration").status_code == 404
     bench.host.stored["sso_origin"] = ADMIN  # 填回去就好
     assert bench.out.get("/v1/sso/.well-known/openid-configuration").json()["issuer"] == f"{ADMIN}/v1/sso"
+
+
+def test_in_english(bench):
+    """报错跟着页面的语言走。转回应用以前的那句话也是。"""
+    bench.host.languages = ("zh-CN", "en")
+    en = {"accept-language": "en"}
+    assert bench.admin.post("/admin/sso/continue", json={"ticket": "x"}, headers=en).json()["detail"] == "Sign-in timed out. Go back to the app and sign in again"
+    got = bench.out.get("/v1/sso/authorize", params=query(client_id="nobody")[1], headers=en)
+    assert got.status_code == 400 and got.text.startswith("Couldn't sign in.")

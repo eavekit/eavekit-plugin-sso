@@ -1,0 +1,20 @@
+{
+  "page.title": "单点登录",
+  "hosts": "{of}",
+  "used": "上次登录：{ago}",
+  "never": "从未登录",
+  "none": "暂无应用，请在服务器配置中添加",
+  "issuer": "签发者地址（Issuer）：",
+  "parts.now": "刚刚",
+  "parts.minutes": "{n} 分钟前",
+  "parts.hours": "{n} 小时前",
+  "parts.days": "{n} 天前",
+  "parts.cancel": "取消",
+  "parts.retry": "重试",
+  "parts.undo": "撤销",
+  "parts.loading": "正在加载",
+  "parts.changed": "新增 {added} 行，删除 {gone} 行",
+  "parts.same": "没有更改，与已发布版本相同",
+  "parts.changes": "更改内容",
+  "parts.more": "还有 {n} 行"
+}
